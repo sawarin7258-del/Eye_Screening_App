@@ -33,7 +33,7 @@ class FirestoreService {
           .collection('users')
           .doc(userId)
           .collection('test_results')
-          .where('isDeleted', isEqualTo: isDeleted)
+          // .where('isDeleted', isEqualTo: isDeleted) // Removed to avoid index error
           .orderBy('timestamp', descending: true)
           .get();
 
@@ -41,6 +41,9 @@ class FirestoreService {
         final data = doc.data() as Map<String, dynamic>;
         data['id'] = doc.id;
         return data;
+      }).where((data) {
+        final bool dataIsDeleted = data['isDeleted'] ?? false;
+        return dataIsDeleted == isDeleted;
       }).toList();
     } catch (e) {
       throw Exception('Error fetching test history: $e');
@@ -54,14 +57,22 @@ class FirestoreService {
         .collection('users')
         .doc(userId)
         .collection('test_results')
-        .where('isDeleted', isEqualTo: isDeleted)
+        // .where('isDeleted', isEqualTo: isDeleted) // Removed to avoid index error
         .orderBy('timestamp', descending: true)
         .snapshots()
-        .map((snapshot) => snapshot.docs.map((doc) {
-              final data = doc.data();
-              data['id'] = doc.id;
-              return data;
-            }).toList());
+        .map((snapshot) {
+      final allDocs = snapshot.docs.map((doc) {
+        final data = doc.data();
+        data['id'] = doc.id;
+        return data;
+      }).toList();
+
+      // Filter client-side
+      return allDocs.where((data) {
+        final bool dataIsDeleted = data['isDeleted'] ?? false;
+        return dataIsDeleted == isDeleted;
+      }).toList();
+    });
   }
 
   // บันทึกข้อมูลผู้ใช้
@@ -132,5 +143,31 @@ class FirestoreService {
     } catch (e) {
       throw Exception('Error deleting result permanently: $e');
     }
+  }
+
+  // แก้ไขผลการตรวจ (Update)
+  Future<void> updateTestResult({
+    required String userId,
+    required String resultId,
+    required String leftEyeResult,
+    required String rightEyeResult,
+    required bool isRisk,
+  }) async {
+    try {
+      await _db
+          .collection('users')
+          .doc(userId)
+          .collection('test_results')
+          .doc(resultId)
+          .update({
+        'leftEyeResult': leftEyeResult,
+        'rightEyeResult': rightEyeResult,
+        'isRisk': isRisk,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+    } catch (e) {
+      throw Exception('Error updating test result: $e');
+    }
+
   }
 }

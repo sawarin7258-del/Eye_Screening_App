@@ -26,11 +26,6 @@ class _HistoryScreenState extends State<HistoryScreen> {
     }
   }
 
-  Future<void> loadHistory() async {
-  final data = await DatabaseHelper.instance.getAll();
-  debugPrint(data.toString());
-}
-
 
   @override
   Widget build(BuildContext context) {
@@ -170,6 +165,19 @@ class _HistoryScreenState extends State<HistoryScreen> {
                           ),
                           const SizedBox(width: 8),
                           IconButton(
+                            icon: const Icon(Icons.edit,
+                                color: Colors.blue),
+                            onPressed: () {
+                              _showEditDialog(
+                                context,
+                                documentId,
+                                leftEyeResult,
+                                rightEyeResult,
+                                isRisk,
+                              );
+                            },
+                          ),
+                          IconButton(
                             icon: const Icon(Icons.delete_outline,
                                 color: Colors.grey),
                             onPressed: () async {
@@ -235,6 +243,84 @@ class _HistoryScreenState extends State<HistoryScreen> {
           );
         },
       ),
+    );
+  }
+
+  void _showEditDialog(BuildContext context, String docId, String currentLeft,
+      String currentRight, bool currentIsRisk) {
+    final leftController = TextEditingController(text: currentLeft);
+    final rightController = TextEditingController(text: currentRight);
+    bool isRiskObs = currentIsRisk;
+
+    showDialog(
+      context: context,
+      builder: (context) {
+        return StatefulBuilder(
+          builder: (context, setState) {
+            return AlertDialog(
+              title: const Text('แก้ไขผลการตรวจ'),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextField(
+                    controller: leftController,
+                    decoration: const InputDecoration(labelText: 'ตาซ้าย'),
+                  ),
+                  TextField(
+                    controller: rightController,
+                    decoration: const InputDecoration(labelText: 'ตาขวา'),
+                  ),
+                  CheckboxListTile(
+                    title: const Text('ความเสี่ยง'),
+                    value: isRiskObs,
+                    activeColor: Colors.red,
+                    onChanged: (val) {
+                      setState(() {
+                        isRiskObs = val ?? false;
+                      });
+                    },
+                  ),
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('ยกเลิก', style: TextStyle(color: Colors.grey)),
+                ),
+                TextButton(
+                  onPressed: () async {
+                    try {
+                      final currentUser = _authService.currentUser;
+                      if (currentUser != null) {
+                        await _firestoreService.updateTestResult(
+                          userId: currentUser.uid,
+                          resultId: docId,
+                          leftEyeResult: leftController.text,
+                          rightEyeResult: rightController.text,
+                          isRisk: isRiskObs,
+                        );
+                        if (mounted) {
+                          Navigator.pop(context);
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(content: Text('บันทึกการแก้ไขเรียบร้อย')),
+                          );
+                        }
+                      }
+                    } catch (e) {
+                      if (mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text('เกิดข้อผิดพลาด: $e')),
+                        );
+                      }
+                    }
+                  },
+                  child: const Text('บันทึก', style: TextStyle(color: Colors.cyan)),
+                ),
+              ],
+            );
+          },
+        );
+      },
     );
   }
 }
